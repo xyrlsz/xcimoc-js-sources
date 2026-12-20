@@ -1,16 +1,108 @@
 const apiBaseUrl = 'https://v4api.zaimanhua.com';
 const pcBaseUrl = 'https://manhua.zaimanhua.com';
+const accountBaseUrl = 'https://account-api.zaimanhua.com';
+const API_VERSION = '2.2.5';
+const API_CHANNEL = '101_01_01_000';
 
 // ---- 登录工具 ----
-function loginToken() {
+function readLogin() {
     var l = getLogin();
-    if (!l) return '';
-    try { var o = JSON.parse(l); return o.token || ''; } catch (e) { return ''; }
+    if (!l) return null;
+    try { return JSON.parse(l); } catch (e) { return null; }
 }
 
-function authHeaders() {
-    var h = { 'User-Agent': 'Dart/3.6 (dart:io)', platform: 'android' };
-    var t = loginToken();
+function tokenExpired(token) {
+    try {
+        var parts = String(token || '').split('.');
+        if (parts.length !== 3) return false;
+        var payload = JSON.parse(base64UrlDecode(parts[1]));
+        return !!(payload && payload.exp && payload.exp * 1000 <= Date.now());
+    } catch (e) {
+        return false;
+    }
+}
+
+function tokenFromResponse(body) {
+    try {
+        var json = JSON.parse(body);
+        var data = json && json.data;
+        var token = (data && (data.token
+            || (data.user && data.user.token)
+            || (data.userInfo && data.userInfo.token))) || '';
+        var uid = (data && ((data.user && data.user.uid) || (data.userInfo && data.userInfo.uid))) || '';
+        return {
+            token: token,
+            uid: uid,
+            errmsg: (json && (json.errmsg || json.msg)) || ''
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
+function doLogin(username, password) {
+    var passwdMd5 = md5(password);
+    var form = 'username=' + encodeURIComponent(username) + '&passwd=' + passwdMd5;
+    var res = fetch(accountBaseUrl + '/v1/login/passwd', {
+        method: 'POST',
+        contentType: 'application/x-www-form-urlencoded;charset=utf-8',
+        headers: {
+            'User-Agent': 'Dart/3.6 (dart:io)',
+            'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8',
+            'Referer': 'https://i.zaimanhua.com/login'
+        },
+        body: form
+    });
+    log('[login] account-api status=' + (res ? res.status : 'null') + ' bodyLen=' + ((res && res.body) ? res.body.length : 0));
+    var parsed = (res && res.status === 200 && res.body) ? tokenFromResponse(res.body) : null;
+
+    if (!parsed) {
+        res = fetch('https://i.zaimanhua.com/lpi/v1/login/passwd?username=' + encodeURIComponent(username) + '&passwd=' + passwdMd5, {
+            method: 'POST',
+            headers: { 'Referer': 'https://i.zaimanhua.com/login' }
+        });
+        log('[login] legacy status=' + (res ? res.status : 'null') + ' bodyLen=' + ((res && res.body) ? res.body.length : 0));
+        parsed = (res && res.status === 200 && res.body) ? tokenFromResponse(res.body) : null;
+    }
+
+    if (parsed && parsed.token) {
+        setLogin(JSON.stringify({
+            token: parsed.token,
+            uid: String(parsed.uid || ''),
+            username: username,
+            password: password
+        }));
+        log('[login] success, token saved, uid=' + parsed.uid);
+        return { success: true, message: '登录成功' };
+    }
+
+    var msg = parsed && parsed.errmsg ? parsed.errmsg : '';
+    if (!msg) msg = res && res.status ? ('登录失败(' + res.status + ')') : '网络错误';
+    log('[login] failed: ' + msg);
+    return { success: false, message: msg };
+}
+
+function ensureToken() {
+    var o = readLogin();
+    if (!o) return '';
+    var token = o.token || '';
+    if (token && !tokenExpired(token)) return token;
+    var account = o.username || o.account || '';
+    var password = o.password || '';
+    if (account && password) {
+        log('[login] token missing/expired, trying re-login');
+        var r = doLogin(account, password);
+        if (r && r.success) {
+            var next = readLogin();
+            if (next && next.token) return next.token;
+        }
+    }
+    return '';
+}
+
+function authHeaders(platform) {
+    var h = { 'User-Agent': 'Dart/3.6 (dart:io)', platform: platform || 'android' };
+    var t = ensureToken();
     if (t) h['authorization'] = 'Bearer ' + t;
     return h;
 }
@@ -173,7 +265,8 @@ var SOURCE = installSource(new (class extends MangaSource {
     getSearchRequest(keyword, page) {
         if (page !== 1) return null;
         return {
-            url: format('%s/app/v1/search/index?keyword=%s&source=0&page=1&size=24&platform=android&_v=2.2.4&_c=101_01_01_000', apiBaseUrl, keyword),
+            url: format('%s/app/v1/search/index?keyword=%s&source=0&page=1&size=24&platform=android&_v=%s&_c=%s',
+                apiBaseUrl, encodeURIComponent(keyword), API_VERSION, API_CHANNEL),
             headers: authHeaders()
         };
     }
@@ -202,7 +295,7 @@ var SOURCE = installSource(new (class extends MangaSource {
 
     getInfoRequest(cid) {
         return {
-            url: format('%s/app/v1/comic/detail/%s?_v=2.2.4&platform=android&_v=2.2.4&_c=101_01_01_000', apiBaseUrl, cid),
+            url: format('%s/app/v1/comic/detail/%s?_v=%s&platform=android&_c=%s', apiBaseUrl, cid, API_VERSION, API_CHANNEL),
             headers: authHeaders()
         };
     }
@@ -236,17 +329,43 @@ var SOURCE = installSource(new (class extends MangaSource {
     parseChapter(html, comicJson) {
         var list = [];
         try {
-            var allJsonArray = JSON.parse(html).data.data.chapters;
-            for (var i = 0; i < allJsonArray.length; i++) {
-                var tag = allJsonArray[i].title;
-                var chapters = allJsonArray[i].data;
+            var json = JSON.parse(html);
+            var data = json && json.data && json.data.data;
+            if (!data) {
+                log('[chapter] invalid response errno=' + (json ? json.errno : 'null') + ' errmsg=' + (json ? json.errmsg : ''));
+                return list;
+            }
+            var groups = data.chapters || data.chapterList || [];
+
+            // 部分漫画章节被隐藏，需改用 PC 接口获取完整章节列表
+            if ((!groups || groups.length === 0) && data.isHideChapter === 1 && data.canRead === true && comicJson && comicJson.cid) {
+                var pcRes = fetch(format('%s/api/v1/comic2/comic/detail?id=%s', pcBaseUrl, comicJson.cid), {
+                    headers: authHeaders('pc')
+                });
+                log('[chapter] pc fallback status=' + (pcRes ? pcRes.status : 'null'));
+                if (pcRes && pcRes.status === 200 && pcRes.body) {
+                    try {
+                        var pcJson = JSON.parse(pcRes.body);
+                        var pcData = (pcJson && pcJson.data && pcJson.data.comicInfo) || (pcJson && pcJson.data && pcJson.data.data) || {};
+                        groups = pcData.chapterList || pcData.chapters || [];
+                    } catch (e) { /* ignore */ }
+                }
+            }
+
+            for (var i = 0; i < groups.length; i++) {
+                var tag = groups[i].title;
+                var chapters = groups[i].data || [];
                 for (var j = 0; j < chapters.length; j++) {
                     list.push({
-                        title: chapters[j].chapter_title,
-                        path: chapters[j].chapter_id,
+                        title: String(chapters[j].chapter_title || ''),
+                        path: String(chapters[j].chapter_id),
                         group: tag
                     });
                 }
+            }
+            if (list.length === 0 && data.canRead === false) {
+                log('[chapter] empty: login required');
+                showToast('章节列表需要登录后查看，请先登录再漫画账号');
             }
             log('[chapter] parsed ' + list.length + ' chapters');
         } catch (e) {
@@ -256,22 +375,30 @@ var SOURCE = installSource(new (class extends MangaSource {
     }
 
     getImagesRequest(cid, path) {
-        var url = format('%s/app/v1/comic/chapter/%s/%s?platform=android&_v=2.2.4&_c=101_01_01_000', pcBaseUrl, cid, path);
-        var t = loginToken();
-        if (!t) {
-            showToast('未登录，再漫画可能使用受限');
-        }
-        log('[images] req cid=' + cid + ' path=' + path + ' hasToken=' + (t ? 'yes' : 'NO'));
+        var url = format('%s/app/v1/comic/chapter/%s/%s?_v=%s', apiBaseUrl, cid, path, API_VERSION);
+        var headers = authHeaders('h5');
+        log('[images] req cid=' + cid + ' path=' + path + ' hasToken=' + (headers['authorization'] ? 'yes' : 'NO'));
         return {
             url: url,
-            headers: authHeaders()
+            headers: headers
         };
     }
 
     parseImages(html) {
         var list = [];
         try {
-            var array = JSON.parse(html).data.data.page_url;
+            var json = JSON.parse(html);
+            var data = json && json.data && json.data.data;
+            if (!data) {
+                log('[images] invalid response errno=' + (json ? json.errno : 'null') + ' errmsg=' + (json ? json.errmsg : ''));
+                return list;
+            }
+            if (data.canRead === false) {
+                log('[images] canRead=false, login or permission required');
+                showToast('未登录或权限不足，无法查看章节图片');
+                return list;
+            }
+            var array = (data.page_url_hd && data.page_url_hd.length) ? data.page_url_hd : (data.page_url || []);
             for (var i = 0; i < array.length; i++) {
                 list.push({ url: array[i], lazy: false });
             }
@@ -288,7 +415,7 @@ var SOURCE = installSource(new (class extends MangaSource {
             Referer: 'https://manhua.zaimanhua.com/',
             'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 12; SM-N9700 Build/SP1A.210812.016);'
         };
-        var t = loginToken();
+        var t = ensureToken();
         if (t) h['authorization'] = 'Bearer ' + t;
         return h;
     }
@@ -298,41 +425,16 @@ var SOURCE = installSource(new (class extends MangaSource {
     }
 
     login(params) {
-        var username = (params && params.account) || '';
+        var username = (params && (params.account || params.username)) || '';
         var password = (params && params.password) || '';
         log('[login] account=' + username + ' hasPassword=' + (password ? 'yes' : 'no'));
         if (!username || !password) return { success: false, message: '请输入账号和密码' };
-        var passwdMd5 = md5(password);
-        var res = fetch('https://i.zaimanhua.com/lpi/v1/login/passwd?username=' + encodeURIComponent(username) + '&passwd=' + passwdMd5, {
-            method: 'POST',
-            headers: { 'Referer': 'https://i.zaimanhua.com/login' }
-        });
-        log('[login] http status=' + (res ? res.status : 'null') + ' bodyLen=' + ((res && res.body) ? res.body.length : 0));
-        if (res && res.status === 200 && res.body) {
-            try {
-                var json = JSON.parse(res.body);
-                var data = json && json.data;
-                if (data && data.user && data.user.token) {
-                    var user = data.user;
-                    setLogin(JSON.stringify({ token: user.token, uid: String(user.uid), username: username, password: password }));
-                    log('[login] success, token saved, uid=' + user.uid);
-                    return { success: true, message: '登录成功' };
-                }
-                log('[login] response no token');
-                return { success: false, message: '登录失败' };
-            } catch (e) {
-                log('[login] parse error: ' + e);
-                return { success: false, message: '登录失败' };
-            }
-        }
-        return { success: false, message: res && res.status ? ('登录失败(' + res.status + ')') : '网络错误' };
+        return doLogin(username, password);
     }
 
     getLoginState() {
-        var l = getLogin();
-        if (l) {
-            try { var o = JSON.parse(l); return { loggedIn: !!o.token }; } catch (e) { }
-        }
+        var o = readLogin();
+        if (o && o.token && !tokenExpired(o.token)) return { loggedIn: true };
         return { loggedIn: false };
     }
 
@@ -353,7 +455,7 @@ var SOURCE = installSource(new (class extends MangaSource {
         log('[auto_sign] auto_sign=' + String(autoSign) + ' enabled=' + enabled);
         if (!enabled) return { success: false, message: '未开启自动签到' };
 
-        var token = loginToken();
+        var token = ensureToken();
         if (!token) {
             log('[auto_sign] enabled but no login token, skip');
             return { success: false, message: '未登录' };
@@ -378,13 +480,15 @@ var SOURCE = installSource(new (class extends MangaSource {
 
     onSettingsAction(key) {
         if (key === 'sign_in') {
-            var token = loginToken();
+            var token = ensureToken();
             if (!token) return { success: false, message: '请先登录' };
             log('[sign] token present len=' + token.length);
             var res = fetch('https://m.zaimanhua.com/lpi/v1/task/sign_in?_v=15', {
                 method: 'POST',
                 headers: {
                     'Authorization': 'Bearer ' + token,
+                    'Platform': 'h5',
+                    'Origin': 'https://m.zaimanhua.com',
                     'Referer': 'https://m.zaimanhua.com/pages/signIn/index?from=app'
                 }
             });
