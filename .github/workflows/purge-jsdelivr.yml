@@ -1,0 +1,30 @@
+name: Purge jsDelivr cache
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jsdelivr-cache-purge
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Purge jsDelivr package cache
+        env:
+          PACKAGE_PATH: /gh/${{ github.repository }}@main/
+        run: |
+          response="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+            "https://purge.jsdelivr.net${PACKAGE_PATH}")"
+          printf '%s\n' "$response"
+          printf '%s' "$response" | jq --exit-status \
+            --arg path "$PACKAGE_PATH" \
+            '.status == "finished" and .paths[$path].throttled == false and (.paths[$path].providers | length > 0 and all(.[]; . == true))' \
+            >/dev/null
