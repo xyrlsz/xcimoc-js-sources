@@ -227,8 +227,8 @@ var SOURCE = installSource(new (class extends MangaSource {
         var list = [];
         var body = DOM(html);
 
-        // 主要来源：阅读页 .reading-image 图片的 src
-        var nodes = body.select('.reader-images > img.reading-image');
+        // 主要来源：阅读页漫画正文中的图片
+        var nodes = body.select('[data-reader-images] > img.reading-image');
         for (var i = 0; i < nodes.length; i++) {
             var src = nodes[i].attr('src');
             if (src) list.push({ url: src, lazy: false });
@@ -237,7 +237,7 @@ var SOURCE = installSource(new (class extends MangaSource {
         // 兜底：从 ld+json 的「图片列表」ItemList 解析
         if (list.length === 0) {
             try {
-                var json = body.text('script[type="application/ld+json"]');
+                var json = match("<script[^>]*type=[\"']application/ld\\+json[\"'][^>]*>([\\s\\S]*?)</script>", html, 1);
                 if (json) {
                     var data = JSON.parse(json);
                     var graph = (data && data['@graph']) ? data['@graph'] : [];
