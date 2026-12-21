@@ -3,53 +3,56 @@ function getValFromRegex(html, keyword, searchfor) {
     return m ? m[1] : null;
 }
 
+var baseUrl = 'https://www.mangabz.com';
+
 var SOURCE = installSource(new (class extends MangaSource {
     constructor() {
         super({
             type: 82,
             title: 'MangaBZ',
-            baseUrl: 'http://www.mangabz.com/',
+            baseUrl: baseUrl + '/',
             hosts: ['www.mangabz.com']
         });
     }
 
     getSearchRequest(keyword, page) {
-        return { url: 'http://www.mangabz.com/search?title=' + keyword + '&page=' + page };
+        return { url: baseUrl + '/search?title=' + encodeURIComponent(keyword) + '&page=' + page };
     }
 
     parseSearch(html, page) {
         var list = [];
         var body = DOM(html);
-        var nodes = body.select('.mh-item');
+        var nodes = body.select('.manga-item');
         for (var i = 0; i < nodes.length; i++) {
             var node = nodes[i];
+            var subtitles = node.select('.manga-item-subtitle');
             list.push({
-                cid: (node.attr('a', 'href') || '').trim().replace(/\//g, ''),
-                title: node.text('.title'),
-                cover: node.attr('.mh-cover', 'src'),
-                update: node.text('.chapter > a'),
-                author: ''
+                cid: (node.attr('href') || '').trim().replace(/\//g, ''),
+                title: node.text('.manga-item-title'),
+                cover: node.attr('.manga-item-cover', 'src'),
+                update: '',
+                author: subtitles.length ? subtitles[0].text().replace(/^作者[:：]\s*/, '') : ''
             });
         }
         return list;
     }
 
     getUrl(cid) {
-        return 'http://www.mangabz.com/' + cid + '/';
+        return baseUrl + '/' + cid + '/';
     }
 
     getInfoRequest(cid) {
-        return { url: 'http://www.mangabz.com/' + cid + '/' };
+        return { url: baseUrl + '/' + cid + '/' };
     }
 
     parseInfo(html, cid) {
         var body = DOM(html);
         return {
-            title: body.text('.detail-info-title'),
-            cover: body.src('.detail-info-cover'),
-            update: match('(..月..號 | ....-..-..)', body.text('.detail-list-form-title'), 1),
-            author: body.text('.detail-info-tip > span > a'),
-            intro: body.text('.detail-info-content'),
+            title: body.text('.detail-main-title'),
+            cover: body.src('.detail-bar-img'),
+            update: body.text('.detail-list-item a'),
+            author: body.text('.detail-main-subtitle a'),
+            intro: body.text('.detail-main-content'),
             finish: false // 原 Java isFinish(".detail-list-form-title") 恒为 false
         };
     }
@@ -57,7 +60,8 @@ var SOURCE = installSource(new (class extends MangaSource {
     parseChapter(html) {
         var list = [];
         var body = DOM(html);
-        var nodes = body.select('#chapterlistload > a');
+        var nodes = body.select('.detail-list-item > a');
+        if (!nodes.length) nodes = body.select('#chapterlistload > a');
         for (var i = 0; i < nodes.length; i++) {
             var title = nodes[i].attr('title');
             if (!title) title = nodes[i].text();
@@ -70,17 +74,31 @@ var SOURCE = installSource(new (class extends MangaSource {
     }
 
     getImagesRequest(cid, path) {
-        return { url: 'http://www.mangabz.com/' + path + '/' };
+        return { url: baseUrl + '/' + path + '/' };
     }
 
     parseImages(html, chapterJson) {
         var list = [];
-        // chapterJson 可能是 JS 对象（宿主传入）或 JSON 字符串，兼容两种
         var chapter = chapterJson;
         if (typeof chapter === 'string') {
             try { chapter = JSON.parse(chapter) || {}; } catch (e) { chapter = {}; }
         }
         chapter = chapter || {};
+
+        var script = match('eval\\(function\\(p,a,c,k,e,d\\)[\\s\\S]*?0,\\{\\}\\)\\)', html, 0);
+        if (script) {
+            var images = evalDecryptVar(script, 'newImgs');
+            if (images) {
+                var urls = String(images).split(',');
+                for (var j = 0; j < urls.length; j++) {
+                    if (/^https?:\/\//.test(urls[j])) {
+                        list.push({ url: urls[j], lazy: false });
+                    }
+                }
+                if (list.length) return list;
+            }
+        }
+
         try {
             var mid = getValFromRegex(html, 'MANGABZ_MID', '(\\w+)');
             var cid = getValFromRegex(html, 'MANGABZ_CID', '(\\w+)');
@@ -88,7 +106,7 @@ var SOURCE = installSource(new (class extends MangaSource {
             var pageCount = parseInt(getValFromRegex(html, 'MANGABZ_IMAGE_COUNT', '(\\d+)'), 10);
             var path = chapter.path || '';
             for (var i = 1; i <= pageCount; i++) {
-                var url = 'http://www.mangabz.com/' + path + '/chapterimage.ashx?cid=' + cid +
+                var url = baseUrl + '/' + path + '/chapterimage.ashx?cid=' + cid +
                     '&page=' + i + '&key=&_cid=' + cid + '&_mid=' + mid +
                     '&_sign=' + sign + '&_dt=';
                 list.push({ url: url, lazy: true });
@@ -108,7 +126,7 @@ var SOURCE = installSource(new (class extends MangaSource {
         return {
             url: url + dateStr,
             headers: {
-                Referer: 'http://www.mangabz.com/' + (path ? path : '') + '/',
+                Referer: baseUrl + '/' + (path ? path : '') + '/',
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0.3987.149 Safari/537.36'
             }
         };
@@ -128,6 +146,6 @@ var SOURCE = installSource(new (class extends MangaSource {
     }
 
     getHeader() {
-        return { Referer: 'http://www.mangabz.com/' };
+        return { Referer: baseUrl + '/' };
     }
 })());
