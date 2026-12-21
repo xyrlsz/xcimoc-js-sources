@@ -92,6 +92,7 @@ function parseChapterList(html) {
         }
         if (list.length) {
             log('[chapter] vomic parsed ' + list.length + ' chapters from Next data');
+            list.reverse();
             return list;
         }
     }
