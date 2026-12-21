@@ -3,7 +3,7 @@ const AES_KEY = '5V&RoR%Jf@pJPydF';
 
 function extractParams(html) {
     var m = /params\s*=\s*'([^'\\]*(?:\\.[^'\\]*)*)'/.exec(html);
-    return m ? m[1] : null;
+    return m ? m[1].replace(/\\u002b/gi, '+').replace(/\\\//g, '/') : null;
 }
 
 function buildImageUrl(path, host, useBase64) {
