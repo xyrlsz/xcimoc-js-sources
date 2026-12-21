@@ -69,25 +69,59 @@ let currentFlow = 'search';
 let inputValues = {};
 
 async function loadSources() {
-  const res = await fetch('/api/sources');
-  SOURCES = await res.json();
   const sel = $('#source');
-  sel.innerHTML = '';
-  SOURCES.forEach((s) => {
-    const opt = el('option');
-    opt.value = s.url;
-    const wv = s.webview ? ' [WebView]' : '';
-    opt.textContent = `${s.title} (type=${s.type})${wv}`;
-    sel.appendChild(opt);
-  });
-  if (SOURCES.length) {
-    sel.value = SOURCES[0].url;
-    // 优先选中当前编辑的热辣漫画源
-    const hot = SOURCES.find((s) => s.url.includes('hotmanga'));
-    if (hot) sel.value = hot.url;
+  const previous = sel.value;
+  try {
+    const res = await fetch('/api/sources');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    SOURCES = await res.json();
+    sel.innerHTML = '';
+    SOURCES.forEach((s) => {
+      const opt = el('option');
+      opt.value = s.url;
+      opt.textContent = `${s.title} (type=${s.type}, v${s.version})${s.webview ? ' [WebView]' : ''}`;
+      sel.appendChild(opt);
+    });
+    if (SOURCES.length) {
+      const existing = SOURCES.find((s) => s.url === previous);
+      // 首次打开时优先选中热辣漫画源，刷新时保留用户当前选择。
+      const initial = SOURCES.find((s) => s.url.includes('hotmanga')) || SOURCES[0];
+      sel.value = (existing || initial).url;
+    }
+    $('#runHint').textContent = '';
+  } catch (e) {
+    $('#runHint').textContent = '加载源列表失败：' + e.message;
   }
+  renderSourceInfo();
   renderTabs();
   renderForm();
+}
+
+function renderSourceInfo() {
+  const info = $('#sourceInfo');
+  info.innerHTML = '';
+  const source = SOURCES.find((s) => s.url === $('#source').value);
+  if (!source) return;
+
+  const heading = el('div', 'source-info-head');
+  heading.appendChild(el('strong', '', source.title));
+  heading.appendChild(el('span', 'source-version', `v${source.version}`));
+  info.appendChild(heading);
+
+  const rows = [
+    ['类型', String(source.type)],
+    ['站点', source.baseUrl || '—'],
+    ['脚本', source.url],
+  ];
+  rows.forEach(([label, value]) => {
+    const row = el('div', 'source-info-row');
+    row.appendChild(el('span', 'source-info-label', label));
+    row.appendChild(el('span', 'source-info-value', value));
+    info.appendChild(row);
+  });
+  if (source.webview) {
+    info.appendChild(el('span', 'source-capability', '需要 WebView 渲染'));
+  }
 }
 
 function renderTabs() {
@@ -306,6 +340,7 @@ async function viewSource() {
 $('#run').addEventListener('click', run);
 $('#refresh').addEventListener('click', loadSources);
 $('#viewSource').addEventListener('click', viewSource);
+$('#source').addEventListener('change', renderSourceInfo);
 $('#closeModal').addEventListener('click', () => $('#sourceModal').close());
 $('#sourceModal').addEventListener('click', (e) => {
   if (e.target === e.currentTarget) $('#sourceModal').close();

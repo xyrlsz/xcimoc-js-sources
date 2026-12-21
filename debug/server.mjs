@@ -505,7 +505,7 @@ function createServer() {
             webview = /webConfig\s*:\s*\{[^}]*useWebParser\s*:\s*true|useWebParser\s*:\s*true/.test(txt);
           }
         } catch (e) { /* 忽略 */ }
-        return { type: s.type, title: s.title, version: s.version, url: s.url, webview };
+        return { type: s.type, title: s.title, version: s.version, url: s.url, baseUrl: s.baseUrl, webview };
       });
       return send(res, 200, safeJson(list));
     }

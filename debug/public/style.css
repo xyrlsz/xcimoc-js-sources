@@ -50,6 +50,29 @@ header .sub { color: var(--muted); margin-top: 4px; font-size: 12px; }
 .row { display: flex; gap: 6px; }
 .row select { flex: 1; }
 
+.source-info {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.source-info-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--text); }
+.source-version { color: var(--accent); font-family: ui-monospace, Consolas, monospace; }
+.source-info-row { display: flex; gap: 8px; line-height: 1.6; }
+.source-info-label { flex: 0 0 34px; }
+.source-info-value { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.source-capability {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(79,140,255,.15);
+  color: #8db4ff;
+}
+
 select, input, textarea {
   width: 100%;
   background: var(--panel2);

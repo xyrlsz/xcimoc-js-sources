@@ -33,7 +33,7 @@ WebView 渲染相关环境变量（可放 `npm start` 前）：
 
 ## 功能
 
-- **源选择**：从 `index.json` 列出全部源；「源码」按钮可查看当前源脚本。
+- **源选择**：从 `index.json` 列出全部源并展示版本、类型、站点地址、脚本路径及 WebView 能力；刷新列表会保留当前选择。「源码」按钮可查看当前源脚本。
 - **引导流程**（模拟 App 的 `getXxxRequest → fetch → parseXxx`）：
   - 搜索：`getSearchRequest` → fetch → `parseSearch`
   - 详情：`getInfoRequest` → fetch → `parseInfo`
