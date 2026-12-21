@@ -30,9 +30,73 @@ function showLoginToastOnce() {
     showToast('请先登录 vomic漫 账号');
 }
 
+function readJsonArray(text, start) {
+    var depth = 0;
+    var inString = false;
+    var escaped = false;
+    for (var i = start; i < text.length; i++) {
+        var ch = text.charAt(i);
+        if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') inString = false;
+        } else if (ch === '"') {
+            inString = true;
+        } else if (ch === '[' || ch === '{') {
+            depth++;
+        } else if (ch === ']' || ch === '}') {
+            depth--;
+            if (depth === 0 && ch === ']') return text.substring(start, i + 1);
+        }
+    }
+    return null;
+}
+
 function parseChapterList(html) {
     var list = [];
-    var nodes = DOM(html).select('div > a.chapter');
+    var page = String(html || '');
+    var flightScripts = page.match(/self\.__next_f\.push\(\[1,\s*"(?:\\.|[^"\\])*"\]\)/g) || [];
+    var flight = '';
+    for (var i = 0; i < flightScripts.length; i++) {
+        var payloadStart = flightScripts[i].indexOf('[1,') + 3;
+        var payloadEnd = flightScripts[i].lastIndexOf('])');
+        if (payloadStart < 3 || payloadEnd <= payloadStart) continue;
+        try {
+            flight += JSON.parse(flightScripts[i].substring(payloadStart, payloadEnd).trim());
+        } catch (e) {
+            log('[chapter] vomic Next payload parse error: ' + e);
+        }
+    }
+
+    var listPattern = /"list"\s*:\s*\[/g;
+    var listMatch;
+    while ((listMatch = listPattern.exec(flight)) !== null) {
+        var arrayStart = flight.indexOf('[', listMatch.index);
+        var arrayText = readJsonArray(flight, arrayStart);
+        if (!arrayText) continue;
+        var chapters;
+        try {
+            chapters = JSON.parse(arrayText);
+        } catch (e) {
+            log('[chapter] vomic chapter data parse error: ' + e);
+            continue;
+        }
+        if (!chapters.length || !chapters[0] || chapters[0].car_id === undefined) continue;
+        for (var j = 0; j < chapters.length; j++) {
+            var chapter = chapters[j];
+            if (!chapter || chapter.id === undefined || chapter.car_id === undefined || !chapter.name) continue;
+            list.push({
+                title: decodeText(chapter.name),
+                path: '/chapter/' + chapter.car_id + '/' + chapter.id
+            });
+        }
+        if (list.length) {
+            log('[chapter] vomic parsed ' + list.length + ' chapters from Next data');
+            return list;
+        }
+    }
+
+    var nodes = DOM(page).select('div > a.chapter');
     for (var i = 0; i < nodes.length; i++) {
         var path = nodes[i].href();
         if (!path) continue;
@@ -208,7 +272,7 @@ var SOURCE = installSource(new (class extends MangaSource {
 
     parseSearch(html, page) {
         var list = [];
-        var nodes = DOM(html).select('div.justify-between > a');
+        var nodes = DOM(html).select('a[href^="/detail/"]');
         for (var i = 0; i < nodes.length; i++) {
             var node = nodes[i];
             var cid = vomicCid(node.href());
