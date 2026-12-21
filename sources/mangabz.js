@@ -11,7 +11,8 @@ var SOURCE = installSource(new (class extends MangaSource {
             type: 82,
             title: 'MangaBZ',
             baseUrl: baseUrl + '/',
-            hosts: ['www.mangabz.com']
+            hosts: ['www.mangabz.com'],
+            cidRegex: '([0-9]+bz)'
         });
     }
 
