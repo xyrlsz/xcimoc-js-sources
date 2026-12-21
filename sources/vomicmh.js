@@ -162,10 +162,9 @@ function parseCategoriesFromHome(html) {
         var href = node.href();
         var title = node.text();
         if (!href || !title) continue;
-        // href 形如 /so/cate/4/1
-        var parts = href.split('/');
-        var value = parts[3] || '';  // /so/cate/4/1 → parts[3] = "4"
-        if (!value) continue;
+        var categoryMatch = String(href).match(/\/so\/cate\/(\d+)(?:\/|$)/);
+        if (!categoryMatch) continue;
+        var value = categoryMatch[1];
         list.push({ title: decodeText(title.trim()), value: value });
     }
     return list;
@@ -244,7 +243,7 @@ var SOURCE = installSource(new (class extends MangaSource {
 
     parseCategory(html, page) {
         var list = [];
-        var nodes = DOM(html).select('div.justify-between > a');
+        var nodes = DOM(html).select('div.comic-grid > a[href^="/detail/"]');
         for (var i = 0; i < nodes.length; i++) {
             var node = nodes[i];
             var cid = vomicCid(node.href());
