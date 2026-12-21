@@ -25,11 +25,11 @@ xcimoc-js-sources/
 
 1. 在 App「源管理」页右上角菜单中：
    - **源仓库地址**：以下地址任选其一填入
-     - GitHub Raw：`https://raw.githubusercontent.com/xyrlsz/xcimoc-js-sources/main`
-     - jsDelivr CDN：`https://cdn.jsdelivr.net/gh/xyrlsz/xcimoc-js-sources@main`
+     - GitHub Raw：`https://raw.githubusercontent.com/XCimoc/xcimoc-js-sources/main`
+     - jsDelivr CDN：`https://cdn.jsdelivr.net/gh/XCimoc/xcimoc-js-sources@main`
      - GitHub Raw 直连不稳定时可尝试代理：
-       - `https://ghproxy.net/https://raw.githubusercontent.com/xyrlsz/xcimoc-js-sources/main`
-       - `https://gh-proxy.com/https://raw.githubusercontent.com/xyrlsz/xcimoc-js-sources/main`
+       - `https://ghproxy.net/https://raw.githubusercontent.com/XCimoc/xcimoc-js-sources/main`
+       - `https://gh-proxy.com/https://raw.githubusercontent.com/XCimoc/xcimoc-js-sources/main`
    - **更新源**：客户端会请求所填根地址下的 `index.json` 与各源脚本，校验后入库
 2. 安装后源列表中会出现这些 JS 源；与内置源同 `type` 的 JS 源启用后**覆盖**内置实现
 
@@ -65,4 +65,4 @@ node scripts/validate.mjs   # 校验 index.json 与所有脚本的 SOURCE 元数
 
 (仅供参考)
 
-https://xyrlsz.github.io/xcimoc-js-sources/
+https://xcimoc.github.io/xcimoc-js-sources/
