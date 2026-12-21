@@ -46,6 +46,12 @@ header .sub { color: var(--muted); margin-top: 4px; font-size: 12px; }
   color: var(--muted);
   margin-bottom: 6px;
 }
+.field-hint {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
 
 .row { display: flex; gap: 6px; }
 .row select { flex: 1; }

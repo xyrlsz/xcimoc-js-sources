@@ -33,35 +33,49 @@ const CUSTOM_METHODS = [
 
 const FLOW_FIELDS = {
   search: [
-    { k: 'keyword', label: '关键词', type: 'text', def: '海贼王' },
-    { k: 'page', label: '页码', type: 'number', def: 1 },
+    { k: 'keyword', label: '搜索关键词', type: 'text', def: '海贼王', hint: '输入要搜索的漫画名称或关键词，例如：海贼王。' },
+    { k: 'page', label: '页码', type: 'number', def: 1, hint: '从第几页开始搜索，通常填 1。' },
   ],
   info: [
-    { k: 'cid', label: '漫画 cid', type: 'text', def: '' },
+    { k: 'cid', label: '漫画 ID（cid）', type: 'text', def: '', hint: '填写漫画唯一 ID；可从搜索流程结果中的 cid 字段复制。' },
   ],
   chapter: [
-    { k: 'cid', label: '漫画 cid（自动先请求详情页）', type: 'text', def: '' },
-    { k: 'comicJson', label: 'comicJson 覆盖（可选，JSON）', type: 'text', def: '' },
+    { k: 'cid', label: '漫画 ID（cid）', type: 'text', def: '', hint: '填写漫画唯一 ID；此流程会先请求详情并自动解析章节，不需要单独填写章节 ID。' },
+    { k: 'comicJson', label: '漫画信息覆盖（可选）', type: 'text', def: '', hint: '仅在需要覆盖详情解析结果时填写 comic 对象 JSON；一般留空即可。' },
   ],
   images: [
-    { k: 'cid', label: '漫画 cid', type: 'text', def: '' },
-    { k: 'path', label: '章节 path', type: 'text', def: '' },
+    { k: 'cid', label: '漫画 ID（cid）', type: 'text', def: '', hint: '填写漫画唯一 ID；可从搜索结果或详情结果中复制。' },
+    { k: 'path', label: '章节 ID / path', type: 'text', def: '', hint: '填写要读取图片的章节标识或 path；可从章节流程结果中的章节项复制。' },
   ],
   category: [
-    { k: 'format', label: 'format（留空自动用 getCategories）', type: 'text', def: '' },
-    { k: 'subject', label: 'subject 值（留空用“全部”）', type: 'text', def: '' },
-    { k: 'area', label: 'area 值（留空用“全部”）', type: 'text', def: '' },
-    { k: 'reader', label: 'reader 值（留空用“全部”）', type: 'text', def: '' },
-    { k: 'year', label: 'year 值（留空用“全部”）', type: 'text', def: '' },
-    { k: 'progress', label: 'progress 值（留空用“全部”）', type: 'text', def: '' },
-    { k: 'order', label: 'order 值（留空用“全部”）', type: 'text', def: '' },
-    { k: 'page', label: '页码', type: 'number', def: 1 },
+    { k: 'format', label: '分类请求模板（format）', type: 'text', def: '', hint: '可选；留空时自动读取漫画源的分类配置。' },
+    { k: 'subject', label: '题材（subject）', type: 'text', def: '', hint: '题材筛选值；留空表示全部，具体值取决于漫画源。' },
+    { k: 'area', label: '地区（area）', type: 'text', def: '', hint: '地区筛选值；留空表示全部，具体值取决于漫画源。' },
+    { k: 'reader', label: '受众（reader）', type: 'text', def: '', hint: '受众筛选值；留空表示全部，具体值取决于漫画源。' },
+    { k: 'year', label: '年份（year）', type: 'text', def: '', hint: '年份筛选值；留空表示全部，例如：2024。' },
+    { k: 'progress', label: '连载状态（progress）', type: 'text', def: '', hint: '连载状态筛选值；留空表示全部，具体值取决于漫画源。' },
+    { k: 'order', label: '排序（order）', type: 'text', def: '', hint: '排序方式；留空使用默认排序，具体值取决于漫画源。' },
+    { k: 'page', label: '页码', type: 'number', def: 1, hint: '分类结果页码，从 1 开始。' },
   ],
   login: [
-    { k: 'account', label: '账号', type: 'text', def: '' },
-    { k: 'password', label: '密码', type: 'password', def: '' },
+    { k: 'account', label: '账号', type: 'text', def: '', hint: '填写该漫画源的登录账号。' },
+    { k: 'password', label: '密码', type: 'password', def: '', hint: '填写该漫画源的登录密码。' },
   ],
   custom: [],
+};
+
+const CUSTOM_METHOD_HINTS = {
+  getSearchRequest: '参数示例：["海贼王", 1]（关键词、页码）。',
+  parseSearch: '参数示例：["搜索结果 HTML", 1]（响应 HTML、页码）。',
+  getInfoRequest: '参数示例：["漫画ID"]。',
+  parseInfo: '参数示例：["漫画详情 HTML", "漫画ID"]。',
+  getChapterRequest: '参数示例：["漫画详情 HTML", "漫画ID"]。',
+  parseChapter: '参数示例：["章节页面 HTML", 漫画信息对象]。',
+  getImagesRequest: '参数示例：["漫画ID", "章节 path"]。',
+  parseImages: '参数示例：["图片页面 HTML"]。',
+  getCategoryRequest: '参数示例：["分类请求模板", 1]（模板、页码）。',
+  parseCategory: '参数示例：["分类页面 HTML", 1]（响应 HTML、页码）。',
+  login: '参数示例：["账号", "密码"]。',
 };
 
 let SOURCES = [];
@@ -148,16 +162,30 @@ function renderForm() {
     });
     mSel.value = 'getSearchRequest';
     const row = el('div', 'field');
-    row.appendChild(el('label', '方法'));
+    mSel.id = 'custom-method';
+    const methodLabel = el('label', '', '方法');
+    methodLabel.htmlFor = mSel.id;
+    row.appendChild(methodLabel);
     row.appendChild(mSel);
+    row.appendChild(el('div', 'field-hint', '选择要调用的源方法；不确定参数时可点「源码」查看该方法定义。'));
     form.appendChild(row);
 
     const ta = el('textarea', 'argbox');
-    ta.placeholder = 'JSON 数组参数，例如：\n["海贼王", 1]';
-    ta.value = '["海贼王", 1]';
+    ta.id = 'custom-args';
+    ta.placeholder = '按上方示例填写 JSON 数组参数';
     const row2 = el('div', 'field');
-    row2.appendChild(el('label', '参数（JSON 数组）'));
+    const argsLabel = el('label', '', '参数（JSON 数组）');
+    argsLabel.htmlFor = ta.id;
+    row2.appendChild(argsLabel);
     row2.appendChild(ta);
+    const methodHint = el('div', 'field-hint');
+    const updateMethodHint = () => {
+      methodHint.textContent = CUSTOM_METHOD_HINTS[mSel.value]
+        || '此方法的参数由漫画源实现决定；请按源码中的方法定义填写 JSON 数组，无参数方法填写 []。';
+    };
+    mSel.addEventListener('change', updateMethodHint);
+    updateMethodHint();
+    row2.appendChild(methodHint);
     form.appendChild(row2);
     inputValues._method = mSel;
     inputValues._args = ta;
@@ -165,12 +193,16 @@ function renderForm() {
   }
   (FLOW_FIELDS[currentFlow] || []).forEach((f) => {
     const row = el('div', 'field');
-    row.appendChild(el('label', f.label));
     const inp = el('input');
+    inp.id = 'field-' + f.k;
+    const label = el('label', '', f.label);
+    label.htmlFor = inp.id;
+    row.appendChild(label);
     inp.type = f.type;
     if (f.def !== undefined) inp.value = f.def;
     inp.dataset.key = f.k;
     row.appendChild(inp);
+    if (f.hint) row.appendChild(el('div', 'field-hint', f.hint));
     form.appendChild(row);
   });
 }
